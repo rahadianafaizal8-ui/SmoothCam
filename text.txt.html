@@ -1,0 +1,732 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#090b10">
+<title>SMOOTH CAM</title>
+<style>
+:root{
+ --bg:#090b10;--panel:rgba(255,255,255,.105);
+ --line:rgba(255,255,255,.16);--txt:#fff;
+ --muted:#a3a8b4;--accent:#dce6ff;
+}
+*{box-sizing:border-box}
+body{
+ margin:0;background:var(--bg);color:var(--txt);
+ font-family:Inter,system-ui,Arial,sans-serif;
+ overflow:hidden;user-select:none;
+}
+button{font:inherit;color:inherit;cursor:pointer}
+#app{height:100dvh;position:relative;overflow:hidden;background:#080a0e}
+#preview{
+ position:absolute;inset:0;width:100%;height:100%;
+ object-fit:cover;background:#111;
+}
+#preview.mirror{transform:scaleX(-1)}
+.overlay{
+ position:absolute;inset:0;pointer-events:none;
+ background:linear-gradient(180deg,rgba(0,0,0,.58),transparent 23%,transparent 63%,rgba(0,0,0,.78));
+}
+.glass{
+ background:rgba(25,28,36,.48);
+ border:1px solid var(--line);
+ backdrop-filter:blur(22px) saturate(150%);
+ -webkit-backdrop-filter:blur(22px) saturate(150%);
+ box-shadow:0 8px 30px #0003,inset 0 1px 0 #ffffff18;
+}
+.topbar{
+ position:absolute;top:env(safe-area-inset-top,10px);
+ left:0;right:0;padding:15px 18px;
+ display:flex;align-items:center;justify-content:space-between;
+ z-index:5;
+}
+.brand{font-size:16px;font-weight:850;letter-spacing:2px}
+.brand small{display:block;font-size:9px;color:#b9c2d5;letter-spacing:2px;margin-top:3px}
+.top-actions{display:flex;gap:10px}
+.iconbtn{
+ width:43px;height:43px;border-radius:50%;
+ display:grid;place-items:center;background:var(--panel);
+ border:1px solid var(--line);backdrop-filter:blur(16px);
+ font-size:18px;
+}
+.iconbtn:active,.mode:active,.shutter:active{transform:scale(.91)}
+.status{
+ position:absolute;top:85px;left:50%;transform:translateX(-50%);
+ display:flex;gap:9px;align-items:center;
+ white-space:nowrap;font-size:10px;color:#fff;
+ padding:8px 13px;border-radius:30px;z-index:3;
+}
+.dot{width:6px;height:6px;background:#72e9b0;border-radius:50%}
+.center-info{
+ position:absolute;top:43%;left:50%;transform:translate(-50%,-50%);
+ text-align:center;color:#fff;font-size:13px;pointer-events:none;
+ text-shadow:0 2px 10px #000;
+}
+#grid{
+ position:absolute;inset:0;pointer-events:none;display:none;
+ background:
+ linear-gradient(90deg,transparent 33.1%,#ffffff55 33.3%,transparent 33.5%,transparent 66.4%,#ffffff55 66.6%,transparent 66.8%),
+ linear-gradient(0deg,transparent 33.1%,#ffffff55 33.3%,transparent 33.5%,transparent 66.4%,#ffffff55 66.6%,transparent 66.8%);
+}
+#horizon{
+ position:absolute;top:50%;left:50%;width:100px;height:1px;
+ background:#ffffffaa;transform:translate(-50%,-50%);
+ pointer-events:none;display:none;
+}
+.zoomrow{
+ position:absolute;bottom:235px;left:0;right:0;
+ display:flex;justify-content:center;gap:13px;z-index:3;
+}
+.zoom{
+ width:43px;height:43px;border-radius:50%;
+ background:#10131b99;border:1px solid #ffffff35;
+ font-size:12px;font-weight:700;backdrop-filter:blur(15px);
+}
+.zoom.active{background:#fff;color:#111}
+.modebar{
+ position:absolute;bottom:184px;left:0;right:0;
+ display:flex;align-items:center;justify-content:center;
+ gap:24px;z-index:3;overflow-x:auto;padding:8px;
+ scrollbar-width:none;
+}
+.mode{
+ background:none;border:0;color:#c4c8d0;
+ font-size:11px;font-weight:700;letter-spacing:.7px;
+ white-space:nowrap;padding:7px 2px;
+}
+.mode.active{color:#fff}
+.mode.active:after{
+ content:"";display:block;width:15px;height:2px;
+ border-radius:5px;background:white;margin:7px auto 0;
+}
+.bottom{
+ position:absolute;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);
+ left:0;right:0;z-index:4;
+ display:flex;align-items:center;justify-content:space-evenly;
+ padding:0 16px;
+}
+.thumb{
+ width:53px;height:53px;border-radius:14px;
+ background:#252a34;border:2px solid #ffffff8a;
+ overflow:hidden;display:grid;place-items:center;
+}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.shutter{
+ width:76px;height:76px;border-radius:50%;
+ border:4px solid #ffffffc9;background:#fff;
+ box-shadow:0 0 0 5px #ffffff35,0 5px 30px #0007;
+ transition:.15s;
+}
+.shutter.video{background:#ff424f}
+.shutter.recording{background:#ff424f;animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 12px #ff424f30}}
+.switch{
+ width:53px;height:53px;border-radius:50%;
+ display:grid;place-items:center;background:var(--panel);
+ border:1px solid var(--line);font-size:23px;
+}
+.bottom-label{
+ position:absolute;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);
+ width:100%;text-align:center;color:#ffffff99;font-size:9px;
+ letter-spacing:2px;pointer-events:none;
+}
+#flashOverlay{
+ position:absolute;inset:0;background:white;opacity:0;
+ pointer-events:none;z-index:20;transition:opacity .1s;
+}
+#sheet{
+ position:absolute;z-index:10;bottom:0;left:0;right:0;
+ max-height:83%;overflow-y:auto;
+ border-radius:27px 27px 0 0;padding:20px 20px 40px;
+ background:rgba(17,20,28,.96);
+ border-top:1px solid #ffffff28;
+ transform:translateY(110%);transition:transform .3s ease;
+ backdrop-filter:blur(25px);
+}
+#sheet.open{transform:translateY(0)}
+.handle{width:40px;height:4px;border-radius:9px;background:#ffffff55;margin:0 auto 20px}
+.sheethead{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
+h2{font-size:19px;margin:0}
+h3{font-size:13px;margin:20px 0 10px}
+.setting{
+ display:flex;align-items:center;justify-content:space-between;
+ gap:12px;padding:13px 0;border-bottom:1px solid #ffffff13;
+ font-size:13px;
+}
+.setting span{color:#c3c7d0}
+select,input[type=range]{
+ accent-color:white;
+}
+select{
+ background:#272c37;color:white;border:1px solid #ffffff25;
+ border-radius:10px;padding:9px;max-width:140px;
+}
+input[type=range]{width:125px}
+.action{
+ border:1px solid #ffffff20;border-radius:13px;
+ padding:12px 15px;background:#ffffff10;font-size:12px;
+}
+.action.primary{background:#fff;color:#111;font-weight:800}
+.gridcards{
+ display:grid;grid-template-columns:repeat(3,1fr);gap:9px;
+}
+.card{
+ border:1px solid #ffffff20;border-radius:14px;
+ background:#ffffff0b;overflow:hidden;min-width:0;
+}
+.card img,.card video{width:100%;aspect-ratio:1;object-fit:cover;display:block}
+.card p{font-size:10px;color:#ddd;padding:7px;margin:0;overflow:hidden}
+#pages{
+ position:absolute;inset:0;background:#0b0e14;z-index:8;
+ display:none;overflow-y:auto;padding:25px 17px 40px;
+}
+#pages.show{display:block}
+.page-title{display:flex;align-items:center;justify-content:space-between;margin:25px 0}
+.page-title h2{font-size:24px}
+.nav{
+ position:absolute;z-index:12;bottom:0;left:0;right:0;
+ height:70px;padding-bottom:env(safe-area-inset-bottom,0px);
+ display:flex;justify-content:space-around;align-items:center;
+ background:rgba(12,15,22,.87);border-top:1px solid #ffffff19;
+ backdrop-filter:blur(22px);
+}
+.nav button{
+ background:none;border:0;color:#9299a7;font-size:10px;
+ display:flex;flex-direction:column;align-items:center;gap:5px;
+}
+.nav b{font-size:20px}
+.nav button.active{color:white}
+#viewer{
+ display:none;position:absolute;inset:0;z-index:30;
+ background:#050608;align-items:center;justify-content:center;
+ flex-direction:column;padding:20px;
+}
+#viewer img,#viewer video{max-width:100%;max-height:75%;object-fit:contain}
+#toast{
+ position:absolute;bottom:135px;left:50%;transform:translateX(-50%);
+ background:#222b;color:white;padding:11px 17px;border-radius:30px;
+ font-size:12px;z-index:40;opacity:0;transition:.2s;
+ pointer-events:none;white-space:nowrap;
+}
+#toast.show{opacity:1}
+#loading{
+ position:absolute;inset:0;z-index:50;background:#090b10;
+ display:flex;align-items:center;justify-content:center;
+ flex-direction:column;gap:12px;text-align:center;
+}
+.loader{width:35px;height:35px;border:2px solid #555;border-top-color:white;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(min-width:700px){
+ #app{max-width:500px;margin:auto;border-left:1px solid #333;border-right:1px solid #333}
+ body{background:#030407}
+}
+</style>
+</head>
+<body>
+<div id="app">
+ <video id="preview" autoplay muted playsinline></video>
+ <div class="overlay"></div>
+ <div id="grid"></div>
+ <div id="horizon"></div>
+ <div id="flashOverlay"></div>
+
+ <header class="topbar">
+  <div class="brand">SMOOTH CAM<small>CAPTURE EVERY MOMENT</small></div>
+  <div class="top-actions">
+   <button class="iconbtn" id="flashBtn" title="Flash">⚡</button>
+   <button class="iconbtn" id="gridBtn" title="Grid">▦</button>
+   <button class="iconbtn" id="settingsBtn" title="Settings">⚙</button>
+  </div>
+ </header>
+
+ <div class="status glass">
+  <span class="dot"></span><span id="statusText">CAMERA READY</span>
+  <span>•</span><span id="resolution">--</span>
+ </div>
+
+ <div class="center-info" id="centerInfo">SMOOTH CAM</div>
+
+ <div class="zoomrow" id="zoomrow">
+  <button class="zoom active" data-zoom="1">1×</button>
+  <button class="zoom" data-zoom="2">2×</button>
+  <button class="zoom" data-zoom="3">3×</button>
+  <button class="zoom" data-zoom="4">4×</button>
+ </div>
+
+ <div class="modebar" id="modebar">
+  <button class="mode" data-mode="VIDEO">VIDEO</button>
+  <button class="mode" data-mode="PORTRAIT">PORTRAIT</button>
+  <button class="mode active" data-mode="PHOTO">PHOTO</button>
+  <button class="mode" data-mode="LIVE">LIVE PHOTO</button>
+  <button class="mode" data-mode="NIGHT">NIGHT</button>
+  <button class="mode" data-mode="PRO">PRO</button>
+ </div>
+
+ <div class="bottom">
+  <button class="thumb" id="galleryThumb">▧</button>
+  <button class="shutter" id="shutter"></button>
+  <button class="switch" id="switchBtn">⟳</button>
+ </div>
+ <div class="bottom-label" id="bottomLabel">PHOTO MODE</div>
+
+ <div id="sheet" class="glass">
+  <div class="handle"></div>
+  <div class="sheethead"><h2 id="sheetTitle">Settings</h2><button class="iconbtn" id="closeSheet">✕</button></div>
+  <div id="sheetContent"></div>
+ </div>
+
+ <div id="pages">
+  <div class="page-title"><h2 id="pageTitle">Gallery</h2><button class="iconbtn" id="backCamera">✕</button></div>
+  <div id="galleryContent"></div>
+ </div>
+
+ <div id="viewer">
+  <button class="iconbtn" id="closeViewer" style="position:absolute;top:25px;right:20px">✕</button>
+  <div id="viewerContent"></div>
+  <div id="viewerActions" style="display:flex;gap:10px;margin-top:20px;flex-wrap:wrap;justify-content:center"></div>
+ </div>
+
+ <div id="toast"></div>
+ <div id="loading"><div class="brand" style="font-size:25px">SMOOTH CAM</div><div class="loader"></div><small style="color:#aaa">Preparing your camera experience</small></div>
+
+ <nav class="nav">
+  <button class="active" data-page="camera"><b>◉</b>Camera</button>
+  <button data-page="gallery"><b>▧</b>Gallery</button>
+  <button data-page="ai"><b>✧</b>AI Studio</button>
+  <button data-page="settings"><b>⚙</b>Settings</button>
+ </nav>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let stream=null, facing="environment", mode="PHOTO";
+let flash=false, grid=false, recording=false;
+let recorder=null, liveChunks=[], liveTimer=null;
+let videoRecorder=null, videoChunks=[];
+let zoomLevel=1, filter="none", filterStrength=100;
+let mediaDB=null, currentItem=null;
+let settings={grid:false,watermark:false,quality:"high",timer:"0",theme:"dark"};
+
+const DB_NAME="SmoothCamDB";
+const DB_VERSION=1;
+
+function toast(message){
+ const t=$("toast");t.textContent=message;t.classList.add("show");
+ setTimeout(()=>t.classList.remove("show"),2300);
+}
+
+function openDB(){
+ return new Promise((resolve,reject)=>{
+  const req=indexedDB.open(DB_NAME,DB_VERSION);
+  req.onupgradeneeded=()=>{
+   const db=req.result;
+   if(!db.objectStoreNames.contains("media")){
+    const s=db.createObjectStore("media",{keyPath:"id",autoIncrement:true});
+    s.createIndex("date","date");
+   }
+  };
+  req.onsuccess=()=>resolve(req.result);
+  req.onerror=()=>reject(req.error);
+ });
+}
+async function saveMedia(item){
+ const tx=mediaDB.transaction("media","readwrite");
+ tx.objectStore("media").add({...item,date:Date.now()});
+ return new Promise((res,rej)=>{
+  tx.oncomplete=res;tx.onerror=()=>rej(tx.error);
+ });
+}
+async function getMedia(){
+ return new Promise((resolve,reject)=>{
+  const req=mediaDB.transaction("media").objectStore("media").getAll();
+  req.onsuccess=()=>resolve(req.result.reverse());
+  req.onerror=()=>reject(req.error);
+ });
+}
+async function deleteMedia(id){
+ return new Promise((resolve,reject)=>{
+  const tx=mediaDB.transaction("media","readwrite");
+  tx.objectStore("media").delete(id);
+  tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+ });
+}
+
+async function startCamera(){
+ try{
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  stream=await navigator.mediaDevices.getUserMedia({
+   audio:true,
+   video:{
+    facingMode:facing,
+    width:{ideal:1920},height:{ideal:1080},
+    frameRate:{ideal:30,max:30}
+   }
+  }).catch(()=>navigator.mediaDevices.getUserMedia({
+   audio:false,video:{facingMode:facing}
+  }));
+  $("preview").srcObject=stream;
+  $("preview").classList.toggle("mirror",facing==="user");
+  await $("preview").play();
+  const track=stream.getVideoTracks()[0];
+  const s=track.getSettings();
+  $("resolution").textContent=(s.width||"") +"×"+(s.height||"");
+  $("statusText").textContent="CAMERA ACTIVE";
+  $("centerInfo").style.display="none";
+  $("loading").style.display="none";
+  applyFilter();
+  if(mode==="LIVE")startLiveBuffer();
+  return true;
+ }catch(e){
+  $("loading").innerHTML='<h2>Camera unavailable</h2><p style="color:#aaa;padding:20px">Izinkan akses kamera dan mikrofon. Buka aplikasi melalui HTTPS atau localhost.</p><button class="action primary" onclick="location.reload()">Try Again</button>';
+  console.error(e);return false;
+ }
+}
+
+function applyFilter(){
+ const filters={
+  none:"none",
+  natural:"saturate(1.05)",
+  cinematic:"contrast(1.18) saturate(.85)",
+  vintage:"sepia(.35) contrast(1.08)",
+  warm:"sepia(.18) saturate(1.2)",
+  cold:"hue-rotate(12deg) saturate(.9)",
+  mono:"grayscale(1)",
+  moody:"brightness(.85) contrast(1.25) saturate(.8)",
+  glow:"brightness(1.1) saturate(1.1)"
+ };
+ $("preview").style.filter=filters[filter]||"none";
+}
+
+async function setZoom(z){
+ zoomLevel=z;
+ const track=stream?.getVideoTracks()[0];
+ try{
+  const caps=track.getCapabilities();
+  if(caps.zoom){
+   await track.applyConstraints({advanced:[{zoom:Math.min(z,caps.zoom.max)}]});
+  }else{
+   $("preview").style.objectFit="cover";
+   $("preview").style.scale=z;
+  }
+ }catch(e){$("preview").style.scale=z}
+ document.querySelectorAll(".zoom").forEach(b=>b.classList.toggle("active",+b.dataset.zoom===z));
+}
+document.querySelectorAll(".zoom").forEach(b=>b.onclick=()=>setZoom(+b.dataset.zoom));
+
+async function switchCamera(){
+ if(recording){toast("Stop recording first");return}
+ facing=facing==="environment"?"user":"environment";
+ await startCamera();
+}
+$("switchBtn").onclick=switchCamera;
+
+async function toggleFlash(){
+ const track=stream?.getVideoTracks()[0];
+ try{
+  const caps=track.getCapabilities();
+  if(!caps.torch){toast("Flash tidak didukung kamera ini");return}
+  flash=!flash;
+  await track.applyConstraints({advanced:[{torch:flash}]});
+  $("flashBtn").style.background=flash?"#fff;color:#111":"";
+ }catch(e){toast("Flash tidak tersedia")}
+}
+$("flashBtn").onclick=toggleFlash;
+
+$("gridBtn").onclick=()=>{
+ grid=!grid;$("grid").style.display=grid?"block":"none";
+ $("horizon").style.display=grid?"block":"none";
+};
+
+function stopLiveBuffer(){
+ if(liveTimer)clearInterval(liveTimer);
+ liveTimer=null;
+ if(recorder&&recorder.state!=="inactive"){
+  recorder.ondataavailable=null;
+  recorder.stop();
+ }
+ recorder=null;liveChunks=[];
+}
+function startLiveBuffer(){
+ stopLiveBuffer();
+ if(!window.MediaRecorder){toast("Live Photo tidak didukung browser");return}
+ try{
+  recorder=new MediaRecorder(stream);
+  liveChunks=[];
+  recorder.ondataavailable=e=>{
+   if(e.data&&e.data.size){
+    liveChunks.push({blob:e.data,time:Date.now()});
+    const cutoff=Date.now()-7000;
+    liveChunks=liveChunks.filter(x=>x.time>cutoff);
+   }
+  };
+  recorder.start(250);
+ }catch(e){toast("Live Photo tidak tersedia")}
+}
+
+async function capturePhoto(){
+ const video=$("preview");
+ if(!video.videoWidth){toast("Kamera belum siap");return}
+ const canvas=document.createElement("canvas");
+ canvas.width=video.videoWidth;canvas.height=video.videoHeight;
+ const ctx=canvas.getContext("2d");
+ if(facing==="user"){ctx.translate(canvas.width,0);ctx.scale(-1,1)}
+ ctx.filter=getComputedStyle(video).filter;
+ ctx.drawImage(video,0,0,canvas.width,canvas.height);
+ if(settings.watermark){
+  ctx.filter="none";ctx.fillStyle="white";ctx.font="bold 22px Arial";
+  ctx.fillText("SMOOTH CAM",25,canvas.height-30);
+ }
+ const blob=await new Promise(r=>canvas.toBlob(r,"image/jpeg",.94));
+ return blob;
+}
+
+function mimeType(){
+ const types=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"];
+ return types.find(t=>MediaRecorder.isTypeSupported(t))||"";
+}
+
+async function takeLivePhoto(){
+ if(!recorder||recorder.state!=="recording"){
+  toast("Live Photo sedang disiapkan");return;
+ }
+ const pre=liveChunks.slice();
+ const photo=await capturePhoto();
+ if(!photo)return;
+ $("shutter").classList.add("recording");
+ $("statusText").textContent="CAPTURING LIVE PHOTO";
+ setTimeout(async()=>{
+  const all=liveChunks.slice();
+  // Combine chunks from the same continuous MediaRecorder session.
+  const cutoff=Date.now()-4500;
+  const selected=all.filter(x=>x.time>cutoff);
+  const clip=new Blob(selected.map(x=>x.blob),{type:recorder.mimeType||"video/webm"});
+  await saveMedia({type:"live",blob:photo,clip,name:"Live Photo",mime:"image/jpeg"});
+  $("shutter").classList.remove("recording");
+  $("statusText").textContent="CAMERA ACTIVE";
+  updateThumb();toast("Live Photo tersimpan ✓");
+ },2100);
+}
+
+async function takePhoto(){
+ if(mode==="LIVE"){takeLivePhoto();return}
+ if(mode==="VIDEO"){toggleVideo();return}
+ const delay=Number(settings.timer);
+ if(delay){
+  $("centerInfo").style.display="block";
+  for(let i=delay;i>0;i--){
+   $("centerInfo").textContent=i;await new Promise(r=>setTimeout(r,1000));
+  }
+  $("centerInfo").style.display="none";
+ }
+ const blob=await capturePhoto();
+ if(!blob)return;
+ $("flashOverlay").style.opacity=1;
+ setTimeout(()=>$("flashOverlay").style.opacity=0,100);
+ await saveMedia({type:"photo",blob,name:"SMOOTH CAM",mime:"image/jpeg"});
+ updateThumb();toast("Foto berhasil disimpan ✓");
+}
+
+async function toggleVideo(){
+ if(!recording){
+  try{
+   videoChunks=[];
+   videoRecorder=new MediaRecorder(stream,{mimeType:mimeType()});
+   videoRecorder.ondataavailable=e=>{if(e.data.size)videoChunks.push(e.data)};
+   videoRecorder.onstop=async()=>{
+    const blob=new Blob(videoChunks,{type:videoRecorder.mimeType||"video/webm"});
+    await saveMedia({type:"video",blob,name:"Video SMOOTH CAM",mime:blob.type});
+    updateThumb();toast("Video tersimpan ✓");
+   };
+   videoRecorder.start(500);
+   recording=true;
+   $("shutter").classList.add("recording");
+   $("statusText").textContent="● REC";
+   $("bottomLabel").textContent="RECORDING";
+  }catch(e){toast("Perekaman video gagal")}
+ }else{
+  videoRecorder.stop();recording=false;
+  $("shutter").classList.remove("recording");
+  $("statusText").textContent="CAMERA ACTIVE";
+  $("bottomLabel").textContent="VIDEO MODE";
+ }
+}
+
+function setMode(m){
+ if(recording){toast("Hentikan rekaman terlebih dahulu");return}
+ mode=m;
+ document.querySelectorAll(".mode").forEach(b=>b.classList.toggle("active",b.dataset.mode===m));
+ $("bottomLabel").textContent=m+" MODE";
+ $("shutter").classList.toggle("video",m==="VIDEO");
+ $("centerInfo").style.display="none";
+ $("preview").style.filter="none";
+ filter="none";
+ if(m==="LIVE")startLiveBuffer();else stopLiveBuffer();
+ if(m==="PORTRAIT"){
+  toast("Portrait: efek preview sederhana, bukan segmentasi AI");
+  $("preview").style.filter="blur(0px)";
+ }
+ if(m==="NIGHT")toast("Night mode: gunakan pencahayaan stabil");
+ if(m==="PRO")openProSettings();
+ if(m==="VIDEO")toast("Video siap direkam");
+}
+document.querySelectorAll(".mode").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+$("shutter").onclick=takePhoto;
+
+async function updateThumb(){
+ const items=await getMedia();
+ if(items.length){
+  const u=URL.createObjectURL(items[0].blob);
+  $("galleryThumb").innerHTML='<img src="'+u+'">';
+ }
+}
+$("galleryThumb").onclick=()=>showPage("gallery");
+
+function showPage(page){
+ $("pages").classList.add("show");
+ $("pageTitle").textContent=page==="ai"?"AI Studio":page==="settings"?"Settings":"Gallery";
+ document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
+ $("pages").dataset.page=page;
+ renderPage(page);
+}
+async function renderPage(page){
+ const c=$("galleryContent");
+ if(page==="settings"){renderSettings(c);return}
+ if(page==="ai"){
+  c.innerHTML='<div class="glass" style="padding:20px;border-radius:20px"><h2>AI Photo Studio ✧</h2><p style="color:#aaa;font-size:13px;line-height:1.6">Pilih foto dari galeri untuk memulai. AI Enhancement memerlukan backend AI sungguhan yang belum dikonfigurasi.</p><button class="action primary" id="chooseAI">Choose Photo</button><p style="color:#888;font-size:11px">Belum ada layanan AI yang terhubung. Tidak ada hasil palsu.</p></div>';
+  $("chooseAI").onclick=()=>showPage("gallery");return;
+ }
+ const items=await getMedia();
+ if(!items.length){c.innerHTML='<p style="color:#888;text-align:center;margin-top:70px">Belum ada foto atau video.<br>Mulai ambil momen pertamamu!</p>';return}
+ c.innerHTML='<div class="gridcards" id="cards"></div>';
+ const cards=$("cards");
+ items.forEach(item=>{
+  const url=URL.createObjectURL(item.blob);
+  const card=document.createElement("div");card.className="card";
+  const media=document.createElement(item.type==="video"?"video":"img");
+  media.src=url;if(item.type==="video")media.muted=true;
+  const p=document.createElement("p");
+  p.textContent=(item.type==="live"?"◉ LIVE PHOTO":item.type==="video"?"▶ VIDEO":"PHOTO")+" · "+new Date(item.date).toLocaleDateString("id-ID");
+  card.append(media,p);card.onclick=()=>openViewer(item);
+  cards.append(card);
+ });
+}
+function openViewer(item){
+ currentItem=item;
+ $("viewer").style.display="flex";
+ const u=URL.createObjectURL(item.blob);
+ $("viewerContent").innerHTML="";
+ if(item.type==="video"){
+  const v=document.createElement("video");v.src=u;v.controls=true;v.autoplay=true;
+  $("viewerContent").append(v);
+ }else{
+  const img=document.createElement("img");img.src=u;$("viewerContent").append(img);
+  if(item.type==="live"&&item.clip){
+   const btn=document.createElement("button");btn.className="action primary";btn.textContent="▶ Play Live Photo";
+   btn.onclick=()=>{
+    const v=document.createElement("video");
+    v.src=URL.createObjectURL(item.clip);v.controls=true;v.autoplay=true;v.loop=true;
+    $("viewerContent").innerHTML="";$("viewerContent").append(v);
+   };
+   $("viewerActions").innerHTML="";$("viewerActions").append(btn);
+  }
+ }
+ if(item.type!=="live")$("viewerActions").innerHTML="";
+ const del=document.createElement("button");del.className="action";del.textContent="Delete";
+ del.onclick=async()=>{if(confirm("Hapus media ini?")){await deleteMedia(item.id);$("viewer").style.display="none";renderPage("gallery")}};
+ $("viewerActions").append(del);
+ const share=document.createElement("button");share.className="action";share.textContent="Share";
+ share.onclick=()=>shareItem(item);
+ $("viewerActions").append(share);
+}
+async function shareItem(item){
+ try{
+  const f=new File([item.blob],"smoothcam.jpg",{type:item.blob.type});
+  if(navigator.share&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:"SMOOTH CAM"});
+  else{const a=document.createElement("a");a.href=URL.createObjectURL(item.blob);a.download="smoothcam";a.click()}
+ }catch(e){}
+}
+$("closeViewer").onclick=()=>$("viewer").style.display="none";
+$("backCamera").onclick=()=>{
+ $("pages").classList.remove("show");
+ document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.page==="camera"));
+};
+document.querySelectorAll(".nav button").forEach(b=>b.onclick=()=>{
+ const p=b.dataset.page;
+ if(p==="camera")$("backCamera").click();else showPage(p);
+});
+
+function openSheet(title,html){
+ $("sheetTitle").textContent=title;$("sheetContent").innerHTML=html;
+ $("sheet").classList.add("open");
+}
+$("closeSheet").onclick=()=>$("sheet").classList.remove("open");
+
+function renderSettings(target){
+ target.innerHTML=`
+ <div class="setting"><span>Grid Lines</span><input id="sGrid" type="checkbox" ${settings.grid?"checked":""}></div>
+ <div class="setting"><span>Watermark</span><input id="sWater" type="checkbox" ${settings.watermark?"checked":""}></div>
+ <div class="setting"><span>Photo Quality</span><select id="sQuality"><option value="high">High</option><option value="standard">Standard</option></select></div>
+ <div class="setting"><span>Timer</span><select id="sTimer"><option value="0">Off</option><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option></select></div>
+ <div class="setting"><span>Theme</span><select id="sTheme"><option value="dark">Dark</option><option value="light">Light</option></select></div>
+ <h3>About SMOOTH CAM</h3><p style="font-size:12px;color:#aaa;line-height:1.7">Capture Every Moment. Enhance Every Detail.<br>Version 1.0 · Web Camera Edition</p>`;
+ $("sGrid").onchange=e=>{settings.grid=e.target.checked;grid=settings.grid;$("grid").style.display=grid?"block":"none"};
+ $("sWater").onchange=e=>settings.watermark=e.target.checked;
+ $("sQuality").value=settings.quality;
+ $("sQuality").onchange=e=>settings.quality=e.target.value;
+ $("sTimer").value=settings.timer;
+ $("sTimer").onchange=e=>settings.timer=e.target.value;
+ $("sTheme").value=settings.theme;
+ $("sTheme").onchange=e=>{
+  settings.theme=e.target.value;
+  if(settings.theme==="light"){document.documentElement.style.setProperty("--bg","#e7e9ef");document.documentElement.style.setProperty("--txt","#111")}
+  else{document.documentElement.style.setProperty("--bg","#090b10");document.documentElement.style.setProperty("--txt","#fff")}
+ };
+}
+function openProSettings(){
+ openSheet("PRO CAMERA",`
+ <div class="setting"><span>ISO</span><select><option>Auto</option><option>100</option><option>200</option><option>400</option><option>800</option></select></div>
+ <div class="setting"><span>Shutter Speed</span><select><option>Auto</option><option>1/30</option><option>1/60</option><option>1/125</option><option>1/250</option></select></div>
+ <div class="setting"><span>White Balance</span><select><option>Auto</option><option>Daylight</option><option>Cloudy</option><option>Fluorescent</option></select></div>
+ <p style="font-size:11px;color:#aaa">Kontrol manual Camera2 belum tersedia di browser. Pengaturan ini belum diterapkan ke hardware.</p>`);
+}
+$("settingsBtn").onclick=()=>openSheet("CAMERA SETTINGS",`
+ <h3>IMAGE FILTERS</h3>
+ <div class="gridcards" style="grid-template-columns:repeat(3,1fr)">
+ ${["natural","cinematic","vintage","warm","cold","mono","moody","glow"].map(f=>`<button class="action" data-filter="${f}">${f}</button>`).join("")}
+ </div>
+ <h3>Filter Intensity</h3><input id="strength" type="range" min="0" max="100" value="100" style="width:100%">
+ <h3>Other Controls</h3>
+ <button class="action" id="horizonBtn">Toggle Horizon</button>
+ <button class="action" id="proBtn">Pro Camera</button>
+ <button class="action" id="appSettings">App Settings</button>
+ `);
+$("sheetContent").addEventListener("click",e=>{
+ const f=e.target.dataset.filter;
+ if(f){filter=f;applyFilter();toast("Filter: "+f)}
+ if(e.target.id==="horizonBtn"){$("horizon").style.display=$("horizon").style.display==="none"?"block":"none"}
+ if(e.target.id==="proBtn")openProSettings();
+ if(e.target.id==="appSettings"){openSheet("APP SETTINGS","");renderSettings($("sheetContent"))}
+});
+$("sheetContent").addEventListener("input",e=>{
+ if(e.target.id==="strength"){filterStrength=+e.target.value; $("preview").style.opacity=.5+filterStrength/200}
+});
+
+async function init(){
+ try{
+  mediaDB=await openDB();
+  await updateThumb();
+  if(!navigator.mediaDevices?.getUserMedia){
+   $("loading").innerHTML="<h2>HTTPS Required</h2><p>Gunakan GitHub Pages atau HTTPS untuk akses kamera.</p>";return;
+  }
+  await startCamera();
+ }catch(e){toast("Database tidak tersedia");console.error(e)}
+}
+window.addEventListener("pagehide",()=>{
+ if(stream)stream.getTracks().forEach(t=>t.stop());
+});
+init();
+</script>
+</body>
+</html>
