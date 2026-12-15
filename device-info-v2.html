@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Info Perangkat Saya</title>
+<meta name="claude:search" content="Aplikasi web pendeteksi perangkat yang menampilkan model HP, merek, sistem operasi asli, chipset, GPU, refresh rate layar, baterai, fitur browser, dan tes performa CPU. Pengunjung cukup membuka tautan. Mirip device checker, phone spec checker, dan browser info.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f3f4f9;--card:#fff;--text:#171a24;--muted:#69708a;--accent:#4f46e5;--accent2:#7c3aed;--line:#e4e7f0;--ok:#16a34a;--no:#9aa1b5;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1117;--card:#191c26;--text:#eceef6;--muted:#9aa2b8;--accent:#8b84ff;--accent2:#b794ff;--line:#272b3a;--ok:#4ade80;--no:#5b627a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1117;--card:#191c26;--text:#eceef6;--muted:#9aa2b8;--accent:#8b84ff;--accent2:#b794ff;--line:#272b3a;--ok:#4ade80;--no:#5b627a;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:18px 14px 44px}
+.hero{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border-radius:22px;padding:24px 18px;text-align:center;box-shadow:0 10px 30px rgba(79,70,229,.25)}
+.ic{font-size:48px;line-height:1}
+.hero h1{margin:8px 0 2px;font-size:24px;letter-spacing:-.01em}
+.hero p{margin:0;opacity:.92;font-size:14px}
+.badge{display:inline-block;margin-top:10px;padding:4px 12px;border-radius:99px;background:rgba(255,255,255,.2);font-size:12px;font-weight:600}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.tile b{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.tile span{display:block;font-size:17px;font-weight:700;margin-top:2px;word-break:break-word}
+.actions{display:flex;gap:8px;margin:0 0 12px;flex-wrap:wrap}
+button{flex:1;min-width:110px;padding:11px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);font:inherit;font-weight:600;cursor:pointer}
+button.p{background:var(--accent);color:#fff;border-color:var(--accent)}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--accent);margin:16px 4px 6px}
+section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:4px 16px}
+.row{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.k{color:var(--muted);flex-shrink:0}
+.v{text-align:right;word-break:break-word;font-weight:500}
+.chips{display:flex;flex-wrap:wrap;gap:7px;padding:12px 0}
+.chip{padding:5px 11px;border-radius:99px;border:1px solid var(--line);font-size:13px;color:var(--no)}
+.chip.on{color:var(--ok);border-color:var(--ok);font-weight:600}
+.bar{height:8px;border-radius:9px;background:var(--line);overflow:hidden;margin:4px 0 12px}
+.bar i{display:block;height:100%;background:var(--ok)}
+.search{margin:0 0 6px}
+#q{width:100%;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);font:inherit}
+.r{display:block;width:100%;text-align:left;margin-top:6px;font-weight:500}
+small{display:block;color:var(--muted);text-align:center;margin-top:14px;font-size:12.5px}
+</style>
+</head>
+<body>
+<main>
+  <div class="hero">
+    <div class="ic" id="ic">📱</div>
+    <h1 id="title">Mendeteksi…</h1>
+    <p id="sub"></p>
+    <span class="badge" id="badge"></span>
+  </div>
+  <div class="tiles" id="tiles"></div>
+  <div class="actions">
+    <button class="p" id="copy">Salin info</button>
+    <button id="bench">Tes performa</button>
+    <button id="refresh">Segarkan</button>
+  </div>
+  <div class="search"><input id="q" type="search" placeholder="Salah tebak? Ketik nama HP Anda, mis. Redmi 12"><div id="res"></div></div>
+  <div id="out"></div>
+  <small>Semua data dibaca langsung di browser Anda dan tidak dikirim ke mana pun.<br>Browser sengaja menyembunyikan sebagian data (IP, nomor seri, IMEI), jadi hasil bersifat perkiraan terbaik.</small>
+</main>
+<script>
+(function(){
+var ua=navigator.userAgent||"", uad=navigator.userAgentData, S={}, last=[];
+var $=function(i){return document.getElementById(i);};
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function yn(b){return b?"Ya":"Tidak";}
+
+/* ---------- Database model -> nama & chipset ---------- */
+var DB={
+"SM-S928":["Galaxy S24 Ultra","Snapdragon 8 Gen 3 for Galaxy"],"SM-S926":["Galaxy S24+","Exynos 2400 / Snapdragon 8 Gen 3"],"SM-S921":["Galaxy S24","Exynos 2400 / Snapdragon 8 Gen 3"],
+"SM-S918":["Galaxy S23 Ultra","Snapdragon 8 Gen 2 for Galaxy"],"SM-S916":["Galaxy S23+","Snapdragon 8 Gen 2 for Galaxy"],"SM-S911":["Galaxy S23","Snapdragon 8 Gen 2 for Galaxy"],
+"SM-S908":["Galaxy S22 Ultra","Exynos 2200 / Snapdragon 8 Gen 1"],"SM-S906":["Galaxy S22+","Exynos 2200 / Snapdragon 8 Gen 1"],"SM-S901":["Galaxy S22","Exynos 2200 / Snapdragon 8 Gen 1"],
+"SM-G998":["Galaxy S21 Ultra","Exynos 2100 / Snapdragon 888"],"SM-G996":["Galaxy S21+","Exynos 2100 / Snapdragon 888"],"SM-G991":["Galaxy S21","Exynos 2100 / Snapdragon 888"],
+"SM-F956":["Galaxy Z Fold6","Snapdragon 8 Gen 3 for Galaxy"],"SM-F741":["Galaxy Z Flip6","Snapdragon 8 Gen 3 for Galaxy"],"SM-F946":["Galaxy Z Fold5","Snapdragon 8 Gen 2 for Galaxy"],"SM-F731":["Galaxy Z Flip5","Snapdragon 8 Gen 2 for Galaxy"],
+"SM-A556":["Galaxy A55 5G","Exynos 1480"],"SM-A356":["Galaxy A35 5G","Exynos 1380"],"SM-A256":["Galaxy A25 5G","Exynos 1280"],"SM-A155":["Galaxy A15","MediaTek Helio G99"],"SM-A055":["Galaxy A05","MediaTek Helio G85"],
+"SM-A546":["Galaxy A54 5G","Exynos 1380"],"SM-A346":["Galaxy A34 5G","MediaTek Dimensity 1080"],"SM-A536":["Galaxy A53 5G","Exynos 1280"],"SM-A528":["Galaxy A52s 5G","Snapdragon 778G"],"SM-A525":["Galaxy A52","Snapdragon 720G"],
+"SM-A235":["Galaxy A23","Snapdragon 680"],"SM-A145":["Galaxy A14","Exynos 850"],"SM-A135":["Galaxy A13","Exynos 850"],"SM-A736":["Galaxy A73 5G","Snapdragon 778G"]
+};
+var DB2={
+'SM-A145':['Galaxy A14 4G','MediaTek Helio G80'],'SM-A146':['Galaxy A14 5G','MediaTek Dimensity 700'],'SM-A136':['Galaxy A13 5G','MediaTek Dimensity 700'],'SM-A156':['Galaxy A15 5G','MediaTek Dimensity 6100+'],'SM-A057':['Galaxy A05s','Snapdragon 680'],'SM-A047':['Galaxy A04s','Exynos 850'],'SM-A045':['Galaxy A04','MediaTek Helio P35'],'SM-A042':['Galaxy A04e','MediaTek Helio P35'],'SM-A245':['Galaxy A24','MediaTek Helio G99'],'SM-A065':['Galaxy A06','MediaTek Helio G85'],'SM-A165':['Galaxy A16 4G','MediaTek Helio G99'],'SM-A166':['Galaxy A16 5G','Exynos 1330'],'SM-A266':['Galaxy A26 5G','Exynos 1380'],'SM-A125':['Galaxy A12','MediaTek Helio P35'],'SM-A127':['Galaxy A12 Nacho','Exynos 850'],'SM-A025':['Galaxy A02s','Snapdragon 450'],'SM-A035':['Galaxy A03','Unisoc T606'],'SM-A037':['Galaxy A03s','MediaTek Helio P35'],'SM-A032':['Galaxy A03 Core','Unisoc SC9863A'],'SM-A217':['Galaxy A21s','Exynos 850'],'SM-A315':['Galaxy A31','MediaTek Helio P65'],'SM-A325':['Galaxy A32 4G','MediaTek Helio G80'],'SM-A326':['Galaxy A32 5G','MediaTek Dimensity 720'],'SM-A225':['Galaxy A22 4G','MediaTek Helio G80'],'SM-A226':['Galaxy A22 5G','MediaTek Dimensity 700'],'SM-A526':['Galaxy A52 5G','Snapdragon 750G'],'SM-A515':['Galaxy A51','Exynos 9611'],'SM-A715':['Galaxy A71','Snapdragon 730'],'SM-A725':['Galaxy A72','Snapdragon 720G'],'SM-A236':['Galaxy A23 5G','Snapdragon 695'],
+'SM-M127':['Galaxy M12','Exynos 850'],'SM-M135':['Galaxy M13','Exynos 850'],'SM-M146':['Galaxy M14 5G','Exynos 1330'],'SM-M325':['Galaxy M32','MediaTek Helio G80'],'SM-M336':['Galaxy M33 5G','Exynos 1280'],'SM-M346':['Galaxy M34 5G','Exynos 1280'],'SM-M546':['Galaxy M54 5G','Exynos 1380'],'SM-M156':['Galaxy M15 5G','MediaTek Dimensity 6100+'],
+'SM-S931':['Galaxy S25','Snapdragon 8 Elite for Galaxy'],'SM-S936':['Galaxy S25+','Snapdragon 8 Elite for Galaxy'],'SM-S938':['Galaxy S25 Ultra','Snapdragon 8 Elite for Galaxy'],'SM-S711':['Galaxy S23 FE','Exynos 2200'],'SM-S721':['Galaxy S24 FE','Exynos 2400e'],'SM-G781':['Galaxy S20 FE 5G','Snapdragon 865'],'SM-G780':['Galaxy S20 FE','Exynos 990 / Snapdragon 865'],
+'21061119A':['Xiaomi Redmi 10','MediaTek Helio G88'],'22011119U':['Xiaomi Redmi 10 (2022)','MediaTek Helio G88'],'220333QA':['Xiaomi Redmi 10C','Snapdragon 680'],'220233L2':['Xiaomi Redmi 10A','MediaTek Helio G25'],'23053RN02':['Xiaomi Redmi 12','MediaTek Helio G88'],'22120RN86':['Xiaomi Redmi 12C','MediaTek Helio G85'],'23108RN04':['Xiaomi Redmi 13C','MediaTek Helio G85'],'24040RN64':['Xiaomi Redmi 13','MediaTek Helio G91 Ultra'],'220733S':['Xiaomi Redmi A1','MediaTek Helio A22'],'M2003J15S':['Xiaomi Redmi Note 9','MediaTek Helio G85'],'M2004J19':['Xiaomi Redmi 9','MediaTek Helio G80'],'M2006C3L':['Xiaomi Redmi 9A','MediaTek Helio G25'],'M2006C3M':['Xiaomi Redmi 9C','MediaTek Helio G35'],'M2010J19S':['Xiaomi Redmi 9T','Snapdragon 662'],'M2101K7A':['Xiaomi Redmi Note 10','Snapdragon 678'],'M2101K7B':['Xiaomi Redmi Note 10S','MediaTek Helio G95'],'M2101K6':['Xiaomi Redmi Note 10 Pro','Snapdragon 732G'],'2201117T':['Xiaomi Redmi Note 11','Snapdragon 680'],'2201117S':['Xiaomi Redmi Note 11S','MediaTek Helio G96'],'2201116T':['Xiaomi Redmi Note 11 Pro 4G','MediaTek Helio G96'],'2201116S':['Xiaomi Redmi Note 11 Pro 5G','Snapdragon 695'],'23021RAAE':['Xiaomi Redmi Note 12 4G','Snapdragon 685'],'2209116A':['Xiaomi Redmi Note 12 Pro 4G','Snapdragon 732G'],'22101316':['Xiaomi Redmi Note 12 Pro 5G','MediaTek Dimensity 1080'],'2312DRA50':['Xiaomi Redmi Note 13 Pro 4G','MediaTek Helio G99 Ultra'],'23129RAA4':['Xiaomi Redmi Note 13 4G','Snapdragon 685'],'22071219C':['POCO M5','MediaTek Helio G99'],'2201117P':['POCO M4 Pro 4G','MediaTek Helio G96'],'M2007J20C':['POCO X3 NFC','Snapdragon 732G'],'2310FPCA4':['POCO C65','MediaTek Helio G85'],'22126RN91':['POCO C55','MediaTek Helio G85'],'2311DRK48':['POCO X6 Pro 5G','MediaTek Dimensity 8300 Ultra'],'23049PCD8':['POCO F5','Snapdragon 7+ Gen 2'],'24069PC21':['POCO F6','Snapdragon 8s Gen 3'],
+'RMX3231':['realme C11 (2021)','Unisoc SC9863A'],'RMX2185':['realme C11','MediaTek Helio G35'],'RMX2189':['realme C12','MediaTek Helio G35'],'RMX2180':['realme C15','MediaTek Helio G35'],'RMX3201':['realme C21','MediaTek Helio G35'],'RMX3261':['realme C21Y','Unisoc T610'],'RMX3191':['realme C25','MediaTek Helio G70'],'RMX3195':['realme C25s','MediaTek Helio G85'],'RMX3269':['realme C25Y','Unisoc T610'],'RMX3063':['realme C20','MediaTek Helio G35'],'RMX3581':['realme C30','Unisoc T612'],'RMX3501':['realme C31','Unisoc T612'],'RMX3624':['realme C33','Unisoc T612'],'RMX3511':['realme C35','Unisoc T616'],'RMX3760':['realme C53','Unisoc T612'],'RMX3710':['realme C55','MediaTek Helio G88'],'RMX3830':['realme C51','Unisoc T612'],'RMX3890':['realme C67','Snapdragon 685'],'RMX3930':['realme C61','Unisoc T612'],'RMX3939':['realme C63','Unisoc T612'],'RMX3834':['realme Note 50','Unisoc T612'],'RMX3085':['realme 8','MediaTek Helio G95'],'RMX3151':['realme 8i','MediaTek Helio G96'],'RMX3491':['realme 9i','Snapdragon 680'],'RMX3630':['realme 10','MediaTek Helio G99'],'RMX3430':['realme Narzo 50A','MediaTek Helio G85'],'RMX3286':['realme Narzo 50','MediaTek Helio G96'],'RMX2001':['realme 6','MediaTek Helio G90T'],'RMX2020':['realme C3','MediaTek Helio G70'],'RMX3241':['realme 8 5G','MediaTek Dimensity 700'],'RMX3472':['realme 9 Pro','Snapdragon 695'],
+'CPH2185':['OPPO A15','MediaTek Helio P35'],'CPH2269':['OPPO A16','MediaTek Helio G35'],'CPH2349':['OPPO A16K','MediaTek Helio G35'],'CPH2477':['OPPO A17','MediaTek Helio G35'],'CPH2471':['OPPO A17k','MediaTek Helio G35'],'CPH2015':['OPPO A31','MediaTek Helio P35'],'CPH2127':['OPPO A53','Snapdragon 460'],'CPH2387':['OPPO A57 (2022)','MediaTek Helio G35'],'CPH2473':['OPPO A77s','Snapdragon 680'],'CPH2483':['OPPO A78 4G','MediaTek Helio G85'],'CPH2333':['OPPO A96','Snapdragon 680'],'CPH2591':['OPPO A18','MediaTek Helio G85'],'CPH2579':['OPPO A38','MediaTek Helio G85'],'CPH2577':['OPPO A58','MediaTek Helio G85'],'CPH2529':['OPPO A98 5G','Snapdragon 695'],'CPH2217':['OPPO Reno5 F','MediaTek Helio P95'],'CPH2363':['OPPO Reno7 4G','Snapdragon 680'],'CPH2481':['OPPO Reno8 T 4G','MediaTek Helio G99'],'CPH2343':['OPPO Reno7 Z 5G','Snapdragon 695'],'CPH2531':['OPPO Reno10 5G','MediaTek Dimensity 7050'],
+'V1904':['vivo Y12','MediaTek Helio P22'],'V2027':['vivo Y20','Snapdragon 460'],'V2026':['vivo Y12s','MediaTek Helio P35'],'V2111':['vivo Y21','MediaTek Helio P35'],'V2109':['vivo Y33s','MediaTek Helio G80'],'V2120':['vivo Y15s','MediaTek Helio P35'],'V2204':['vivo Y16','MediaTek Helio P35'],'V2207':['vivo Y22','MediaTek Helio G70'],'V2206':['vivo Y22s','Snapdragon 680'],'V2217':['vivo Y02','MediaTek Helio P22'],'V2203':['vivo Y02s','MediaTek Helio P35'],'V2118':['vivo Y01','MediaTek Helio P35'],'V2205':['vivo Y35','Snapdragon 680'],'V2247':['vivo Y36','Snapdragon 680'],'V2249':['vivo Y27','MediaTek Helio G85'],'V2310':['vivo Y17s','MediaTek Helio G85'],'V2333':['vivo Y03','MediaTek Helio G85'],'V2066':['vivo V21 5G','MediaTek Dimensity 800U'],'V2202':['vivo V25','MediaTek Dimensity 900'],'V2250':['vivo V29','Snapdragon 778G'],'V2318':['vivo V30','Snapdragon 7 Gen 3'],'V2231':['vivo V27','MediaTek Dimensity 7200'],'V2130':['vivo V23 5G','MediaTek Dimensity 920'],
+'INFINIXX6812':['Infinix Hot 11S','MediaTek Helio G88'],'INFINIXX6826':['Infinix Hot 20','MediaTek Helio G37'],'INFINIXX6831':['Infinix Hot 30','MediaTek Helio G88'],'INFINIXX6835':['Infinix Hot 30 Play','MediaTek Helio G37'],'INFINIXX6836':['Infinix Hot 40','MediaTek Helio G88'],'INFINIXX6837':['Infinix Hot 40 Pro','MediaTek Helio G99'],'INFINIXX670':['Infinix Note 12','MediaTek Helio G88'],'INFINIXX6833':['Infinix Note 30','MediaTek Helio G99'],'INFINIXX6853':['Infinix Note 40','MediaTek Helio G99'],'INFINIXX682':['Infinix Hot 10','MediaTek Helio G70'],'INFINIXX689':['Infinix Hot 11','MediaTek Helio G70'],'INFINIXX6817':['Infinix Hot 12','MediaTek Helio G85'],'INFINIXX6827':['Infinix Hot 20S','MediaTek Helio G96'],
+'TECNOKI5K':['TECNO Spark 10','MediaTek Helio G37'],'TECNOKI7':['TECNO Spark 10 Pro','MediaTek Helio G88'],'TECNOKJ5':['TECNO Spark 20','MediaTek Helio G85'],'TECNOCK6N':['TECNO Camon 20','MediaTek Helio G85'],'TECNOLG7N':['TECNO Pova 4','MediaTek Helio G99'],'TECNOLH7N':['TECNO Pova 5','MediaTek Helio G99'],'TECNOKG5':['TECNO Spark 9','MediaTek Helio G37']
+};
+for(var q in DB2)DB[q]=DB2[q];
+var BRANDS=[[/^SM-/i,"Samsung"],[/^Pixel/i,"Google"],[/^CPH/i,"OPPO"],[/^RMX/i,"realme"],[/^V\d{4}/i,"vivo"],[/vivo/i,"vivo"],[/redmi|poco|xiaomi|^Mi |^M\d{4}|^2\d{6,7}[A-Z]/i,"Xiaomi"],[/infinix/i,"Infinix"],[/tecno/i,"TECNO"],[/^(LE|IN|KB|NE|PH|PJ|HD|GM)\d{4}/i,"OnePlus"],[/moto/i,"Motorola"],[/^XQ-|sony/i,"Sony"],[/^ASUS|^ZS\d|^AI\d{4}/i,"ASUS"],[/^LM-/i,"LG"],[/huawei|honor|^[A-Z]{3}-[A-Z]{2}\d/i,"Huawei/Honor"],[/nokia/i,"Nokia"],[/itel/i,"itel"]];
+var PX={"6":"Google Tensor","6a":"Google Tensor","7":"Google Tensor G2","7a":"Google Tensor G2","8":"Google Tensor G3","8a":"Google Tensor G3","9":"Google Tensor G4"};
+var IPH={"375x667@2":"iPhone 6 / 6s / 7 / 8 / SE (2020, 2022)","414x736@3":"iPhone 6 Plus / 6s Plus / 7 Plus / 8 Plus","375x812@3":"iPhone X / XS / 11 Pro / 12 mini / 13 mini","414x896@2":"iPhone XR / 11","414x896@3":"iPhone XS Max / 11 Pro Max","390x844@3":"iPhone 12 / 12 Pro / 13 / 13 Pro / 14","428x926@3":"iPhone 12 Pro Max / 13 Pro Max / 14 Plus","393x852@3":"iPhone 14 Pro / 15 / 15 Pro / 16","430x932@3":"iPhone 14 Pro Max / 15 Plus / 15 Pro Max / 16 Plus","402x874@3":"iPhone 16 Pro / 17 / 17 Pro","440x956@3":"iPhone 16 Pro Max / 17 Pro Max","320x568@2":"iPhone 5 / 5s / SE (2016)"};
+
+function rawModel(){
+  var m=S.model||((ua.match(/Android[^;]*;\s*([^;)]+?)(?:\s+Build|\))/)||[])[1])||"";
+  return m==="K"?"":m.trim();
+}
+function lookup(){
+  var m=rawModel(), r={brand:"",name:"",chip:"",code:m,src:0};
+  if(/iPhone|iPad/.test(ua)){
+    r.brand="Apple";
+    var w=Math.min(screen.width,screen.height),h=Math.max(screen.width,screen.height),key=w+"x"+h+"@"+Math.round(devicePixelRatio);
+    r.name=/iPad/.test(ua)?"iPad":"iPhone"; r.cand=/iPad/.test(ua)?"":IPH[key]||""; r.src=1; return r;
+  }
+  if(!m) return r;
+  for(var i=0;i<BRANDS.length;i++){ if(BRANDS[i][0].test(m)){r.brand=BRANDS[i][1];break;} }
+  var k=m.match(/^(SM-[A-Z]\d{3})/i);
+  if(k){ var e=DB[k[1].toUpperCase()]; if(e){r.name=e[0];r.chip=e[1];r.src=2;} else {r.name="Samsung "+m;r.src=1;} return r; }
+  var p=m.match(/^Pixel (\d+a?)( Pro( XL)?| XL| Fold)?/i);
+  if(p){ r.name="Google "+m; r.chip=PX[p[1]]||""; r.src=2; return r; }
+  var u=m.toUpperCase().replace(/[ _-]+/g,''),c=[u,u.slice(0,-1),u.slice(0,-2)],h;
+  for(var j=0;j<c.length;j++){ if(DB[c[j]]){h=DB[c[j]];break;} }
+  if(h){ r.name=h[0]; r.chip=h[1]; r.src=2; r.brand=/^(Xiaomi|POCO|Redmi)/i.test(h[0])?'Xiaomi':h[0].split(' ')[0]; return r; }
+  r.name=(r.brand?r.brand+" ":"")+m; r.src=r.brand?1:0; r.miss=true; return r;
+}
+
+/* ---------- Deteksi dasar ---------- */
+function osName(){
+  var he=S.he||{}, pv=he.platformVersion, maj=pv?parseInt(pv,10):null, p=uad&&uad.platform, m;
+  if(/Android/.test(ua)) return "Android "+(pv?pv.replace(/(\.0)+$/,""):((ua.match(/Android ([\d.]+)/)||[])[1]||""));
+  if(p==="Windows"&&maj!=null) return maj>=13?"Windows 11":"Windows 10";
+  if(/Windows NT 10/.test(ua)) return "Windows 10/11";
+  if(/Windows/.test(ua)) return "Windows";
+  if(/iPhone|iPod/.test(ua)){m=ua.match(/OS ([\d_]+)/);return "iOS "+(m?m[1].replace(/_/g,"."):"");}
+  if(/iPad/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)){m=ua.match(/OS ([\d_]+)/);return "iPadOS "+(m?m[1].replace(/_/g,"."):"");}
+  if(/Mac OS X/.test(ua)) return "macOS "+(pv||((ua.match(/Mac OS X ([\d_]+)/)||[])[1]||"").replace(/_/g,"."));
+  if(/CrOS/.test(ua)) return "ChromeOS";
+  if(/Linux/.test(ua)) return "Linux";
+  return "Tidak diketahui";
+}
+function browser(){
+  var t=[[/Edg(?:e|A|iOS)?\/([\d.]+)/,"Edge"],[/OPR\/([\d.]+)/,"Opera"],[/SamsungBrowser\/([\d.]+)/,"Samsung Internet"],[/(?:Firefox|FxiOS)\/([\d.]+)/,"Firefox"],[/(?:Chrome|CriOS)\/([\d.]+)/,"Chrome"],[/Version\/([\d.]+).*Safari/,"Safari"]],m;
+  for(var i=0;i<t.length;i++){m=ua.match(t[i][0]);if(m)return t[i][1]+" "+m[1];}
+  return "Tidak diketahui";
+}
+function devType(){
+  var touch=navigator.maxTouchPoints>0;
+  if(/iPad|Tablet/.test(ua)||(/Macintosh/.test(ua)&&touch)||(/Android/.test(ua)&&!/Mobile/.test(ua))) return ["Tablet","📱"];
+  if(/Mobi|iPhone|iPod|Android/.test(ua)) return ["Ponsel","📱"];
+  if(/SmartTV|Tizen|WebOS|AppleTV/i.test(ua)) return ["TV","📺"];
+  return ["Komputer / Laptop","💻"];
+}
+function gpu(){
+  if(S.gpu) return S.gpu;
+  var r="-",gl,e;
+  try{
+    var c=document.createElement("canvas");
+    gl=c.getContext("webgl2")||c.getContext("webgl")||c.getContext("experimental-webgl");
+    if(gl){
+      e=gl.getExtension("WEBGL_debug_renderer_info");
+      r=e?gl.getParameter(e.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);
+      S.maxTex=gl.getParameter(gl.MAX_TEXTURE_SIZE);
+      S.gl2=(typeof WebGL2RenderingContext!=="undefined")&&gl instanceof WebGL2RenderingContext;
+      var a=String(r).match(/ANGLE \(([^)]*)\)/); if(a){var p=a[1].split(",");r=(p[1]||p[0]).replace(/Direct3D\d+.*|vs_.*|OpenGL.*|Metal Renderer:?/g,"").trim()||r;}
+    }
+  }catch(x){}
+  S.gpu=String(r); return S.gpu;
+}
+var AD={830:"Snapdragon 8 Elite",750:"Snapdragon 8 Gen 3",740:"Snapdragon 8 Gen 2",730:"Snapdragon 8 Gen 1 / 8+ Gen 1",660:"Snapdragon 888",650:"Snapdragon 865",640:"Snapdragon 855",630:"Snapdragon 845",642:"Snapdragon 778G / 780G",619:"Snapdragon 695 / 750G",618:"Snapdragon 730 / 732G",612:"Snapdragon 680 / 685",610:"Snapdragon 662 / 665"};
+function maliGuess(g){
+  var T=[[/PowerVR.*GE8320/i,'Helio P35 / G25 / G35'],[/Immortalis-G7/i,'Dimensity 9000-9400 / Exynos 2200'],[/Mali-G7[01][0-9]/i,'Dimensity 9000 / 9200 / Tensor'],[/Mali-G610/i,'Dimensity 7050 - 8300 / Exynos 2300'],[/Mali-G68/i,'Exynos 1280 / 1380 / Dimensity 8000'],[/Mali-G78/i,'Exynos 2100 / Dimensity 1200 / Tensor'],[/Mali-G77/i,'Exynos 990 / Dimensity 1000'],[/Mali-G76/i,'Helio G90T / G95 / Exynos 9611'],[/Mali-G72/i,'Helio P60 / P70 / Exynos 9810'],[/Mali-G57/i,'Helio G96 / G99 / Dimensity 700 - 920'],[/Mali-G52/i,'Helio G80 / G85 / G88 / Exynos 850'],[/Mali-G51/i,'Helio P60 / Exynos 7885'],[/Mali-G31/i,'Helio A / P series entry-level']],i;
+  for(i=0;i<T.length;i++){ if(T[i][0].test(g)) return 'Kandidat: '+T[i][1]+' ('+g+')'; }
+  return '';
+}
+function chipGuess(g){
+  var m;
+  if(!g||g==="-") return "";
+  if((m=g.match(/Adreno.*?(\d{3})/i))) return (AD[m[1]]||"Qualcomm Snapdragon")+" (Adreno "+m[1]+")";
+  var mg=maliGuess(g); if(mg) return mg;
+  if(/Mali/i.test(g)) return "MediaTek / Exynos / Tensor ("+g+")";
+  if(/Xclipse/i.test(g)) return "Samsung Exynos ("+g+")";
+  if((m=g.match(/Apple (M\d\w*|A\d+\w*)/i))) return "Apple "+m[1];
+  if(/Apple/i.test(g)) return "Apple seri A/M";
+  return "";
+}
+
+/* ---------- Async ---------- */
+function loadAsync(){
+  if(uad&&uad.getHighEntropyValues){
+    uad.getHighEntropyValues(["model","platformVersion","architecture","bitness"]).then(function(h){S.he=h;S.model=h.model;build();}).catch(function(){});
+  }
+  if(navigator.getBattery) navigator.getBattery().then(function(b){S.bat=b;build();}).catch(function(){});
+  if(navigator.storage&&navigator.storage.estimate) navigator.storage.estimate().then(function(e){S.quota=e.quota;build();}).catch(function(){});
+  if(navigator.mediaDevices&&navigator.mediaDevices.enumerateDevices) navigator.mediaDevices.enumerateDevices().then(function(d){
+    S.cam=d.filter(function(x){return x.kind==="videoinput";}).length;S.mic=d.filter(function(x){return x.kind==="audioinput";}).length;build();}).catch(function(){});
+  var t=[],l=0,n=0;
+  (function f(ts){
+    if(l)t.push(ts-l); l=ts;
+    if(++n<45){requestAnimationFrame(f);return;}
+    t.sort(function(a,b){return a-b;}); var r=1000/t[Math.floor(t.length/2)];
+    S.hz=[60,90,120,144,165,240].reduce(function(x,y){return Math.abs(y-r)<Math.abs(x-r)?y:x;}); build();
+  })(0);
+  requestAnimationFrame(function f(ts){ if(!n){ n=0; } });
+}
+function runBench(){
+  var b=$("bench"); b.textContent="Menguji…";
+  setTimeout(function(){
+    var t0=performance.now(),i=0,x=0;
+    while(performance.now()-t0<400){for(var j=0;j<10000;j++){x+=Math.sqrt(j)*Math.sin(j);}i++;}
+    S.bench=i; b.textContent="Ulangi tes"; build();
+  },60);
+}
+
+/* ---------- Render ---------- */
+function build(){
+  var L=lookup(), type=devType(), os=osName(), br=browser(), g=gpu(), he=S.he||{}, conn=navigator.connection||{};
+  if(S.manual){L.name=S.manual[0];L.chip=S.manual[1];L.src=3;L.cand='';L.miss=false;}
+  var chip=L.chip||chipGuess(g), chipSrc=L.chip?(L.src===3?"dipilih manual":"database model"):(chip?"perkiraan dari GPU":"");
+  var isPhone=type[0]==="Ponsel"||type[0]==="Tablet";
+  var title=L.name||(isPhone?type[0]:type[0]);
+  if(!isPhone&&/Mac/.test(os)&&/Apple M/.test(g)) title="Mac ("+(g.match(/Apple (M\d\w*)/)||[])[1]+")";
+  $("ic").textContent=type[1];
+  $("title").textContent=title;
+  $("sub").textContent=os+" · "+br;
+  var acc=L.src===3?"Dipilih manual oleh Anda":L.src===2?"Akurasi: tinggi (cocok database)":(L.src===1||chip?"Akurasi: sedang (perkiraan)":"Akurasi: dasar");
+  $("badge").textContent=acc;
+
+  var arch=he.architecture?((he.architecture==="arm"?"ARM":he.architecture==="x86"?"x86":he.architecture)+(he.bitness?" "+he.bitness+"-bit":"")):"";
+  var tiles=[["Sistem",os],["Chipset",chip||"Tidak terdeteksi"],["Layar",screen.width+"×"+screen.height+(S.hz?" · "+S.hz+" Hz":"")],["RAM",navigator.deviceMemory?"≥ "+navigator.deviceMemory+" GB":"-"]];
+  $("tiles").innerHTML=tiles.map(function(t){return '<div class="tile"><b>'+t[0]+'</b><span>'+esc(t[1])+'</span></div>';}).join("");
+
+  var dark=false,hdr=false,p3=false; try{dark=matchMedia("(prefers-color-scheme: dark)").matches;hdr=matchMedia("(dynamic-range: high)").matches;p3=matchMedia("(color-gamut: p3)").matches;}catch(e){}
+  var tz=""; try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone;}catch(e){}
+  var dev=[["Jenis",type[0]],["Merek",L.brand||(/Windows/.test(os)?"PC Windows":/Mac/.test(os)?"Apple":"-")]];
+  if(L.name) dev.push(["Model",L.name]);
+  if(L.cand) dev.push(["Kandidat model",L.cand]);
+  if(L.code&&L.code!==L.name) dev.push(["Kode model",L.code]);
+  if(L.miss) dev.push(['Catatan','Model '+L.code+' belum ada di database. Chipset hanya perkiraan dari GPU. Gunakan kotak cari di atas untuk memilih HP Anda.']);
+  dev.push(["Sistem operasi",os]);
+  if(chip) dev.push(["Chipset",chip+" — "+chipSrc]);
+  dev.push(["Arsitektur CPU",arch||"-"],["Inti CPU",navigator.hardwareConcurrency||"-"],["RAM (perkiraan)",navigator.deviceMemory?"≥ "+navigator.deviceMemory+" GB":"-"],["GPU",g],["Layar sentuh",navigator.maxTouchPoints>0?"Ya ("+navigator.maxTouchPoints+" titik)":"Tidak"]);
+  if(S.bench){var lv=S.bench<400?"Dasar":S.bench<900?"Menengah":S.bench<1600?"Tinggi":"Sangat tinggi";dev.push(["Skor CPU",S.bench+" ("+lv+")"]);}
+  var disp=[["Resolusi layar",screen.width+" × "+screen.height],["Area tampilan",innerWidth+" × "+innerHeight],["Pixel ratio",devicePixelRatio],["Resolusi fisik",Math.round(screen.width*devicePixelRatio)+" × "+Math.round(screen.height*devicePixelRatio)],["Refresh rate",S.hz?S.hz+" Hz (terukur)":"Mengukur…"],["Kedalaman warna",screen.colorDepth+" bit"],["Gamut P3 / HDR",yn(p3)+" / "+yn(hdr)],["Orientasi",screen.orientation?screen.orientation.type:(innerWidth>innerHeight?"landscape":"portrait")]];
+  var net=[["Status",navigator.onLine?"Online":"Offline"],["Tipe koneksi",conn.effectiveType||"-"],["Downlink",conn.downlink?conn.downlink+" Mbps":"-"],["Latensi (RTT)",conn.rtt!=null?conn.rtt+" ms":"-"],["Hemat data",conn.saveData?"Aktif":"Tidak"],["Zona waktu",tz||"-"],["Bahasa",navigator.language||"-"],["Waktu lokal",new Date().toLocaleString()]];
+  var other=[["Browser",br],["Mode gelap",yn(dark)],["Cookie aktif",yn(navigator.cookieEnabled)],["Kamera / Mikrofon",S.cam!=null?S.cam+" / "+S.mic:"-"],["Kuota penyimpanan browser",S.quota?(S.quota/1073741824).toFixed(1)+" GB":"-"],["Tekstur GPU maks.",S.maxTex||"-"]];
+  var groups=[["Perangkat",dev],["Layar",disp],["Jaringan & waktu",net],["Browser & lainnya",other]];
+
+  var feats=[["WebGL2",S.gl2],["WebGPU",!!navigator.gpu],["WebAssembly",typeof WebAssembly==="object"],["Bluetooth",!!navigator.bluetooth],["NFC",typeof NDEFReader!=="undefined"],["Getar",!!navigator.vibrate],["Giroskop",typeof DeviceOrientationEvent!=="undefined"],["GPS",!!navigator.geolocation],["Kamera API",!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)],["Share",!!navigator.share],["Service Worker",!!navigator.serviceWorker],["Notifikasi",typeof Notification!=="undefined"]];
+  last=groups;
+  var h="";
+  groups.forEach(function(gr){
+    h+="<h2>"+gr[0]+"</h2><section>";
+    gr[1].forEach(function(r){h+='<div class="row"><span class="k">'+esc(r[0])+'</span><span class="v">'+esc(r[1])+'</span></div>';});
+    if(gr[0]==="Perangkat"&&S.bat){var pc=Math.round(S.bat.level*100);h+='<div class="row"><span class="k">Baterai</span><span class="v">'+pc+'% · '+(S.bat.charging?"mengisi":"tidak mengisi")+'</span></div><div class="bar"><i style="width:'+pc+'%"></i></div>';}
+    h+="</section>";
+  });
+  h+="<h2>Dukungan fitur</h2><section><div class=\"chips\">"+feats.map(function(f){return '<span class="chip'+(f[1]?" on":"")+'">'+(f[1]?"✓ ":"✗ ")+f[0]+"</span>";}).join("")+"</div></section>";
+  h+="<h2>User agent</h2><section><div class=\"row\"><span class=\"v\" style=\"text-align:left;font-size:13px\">"+esc(ua)+"</span></div></section>";
+  $("out").innerHTML=h;
+}
+
+$("refresh").onclick=function(){S={};build();loadAsync();};
+$("q").oninput=function(){
+  var v=this.value.trim().toLowerCase().replace(/ /g,''),o=[],k,e;
+  if(v.length>=2){ for(k in DB){ e=DB[k]; if((e[0]+e[1]+k).toLowerCase().replace(/ /g,'').indexOf(v)>-1){o.push(e); if(o.length>=6)break;} } }
+  $('res').innerHTML=o.map(function(e){return '<button class="r">'+esc(e[0])+' — '+esc(e[1])+'</button>';}).join('');
+  Array.prototype.forEach.call($('res').querySelectorAll('button'),function(b,i){b.onclick=function(){S.manual=o[i];$('res').innerHTML='';build();};});
+};
+$("bench").onclick=runBench;
+$("copy").onclick=function(){
+  var t=$("title").textContent+"\n"+$("sub").textContent+"\n\n"+last.map(function(g){return "["+g[0]+"]\n"+g[1].map(function(r){return r[0]+": "+r[1];}).join("\n");}).join("\n\n"),btn=this;
+  function done(){btn.textContent="Tersalin ✓";setTimeout(function(){btn.textContent="Salin info";},1500);}
+  function fb(){var a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();try{document.execCommand("copy");done();}catch(e){}document.body.removeChild(a);}
+  try{navigator.clipboard.writeText(t).then(done,fb);}catch(e){fb();}
+};
+addEventListener("resize",build);
+build(); loadAsync();
+})();
+</script>
+</body>
+</html>
